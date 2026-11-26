@@ -92,8 +92,12 @@ internal object PhraseBuilder {
     private fun splitIntoSentences(lines: List<LineInfo>, endings: Set<Char>): List<List<LineInfo>> {
         val sentences = mutableListOf<List<LineInfo>>()
         var current = mutableListOf<LineInfo>()
+        val fullWidth = lines.maxOfOrNull { it.geometry.width } ?: 0f
         lines.forEachIndexed { index, line ->
-            if (current.isNotEmpty() && startsNewSentence(current.last().text, line.text)) {
+            // Un renglón que llega casi al borde es texto corrido (párrafo): la oración sigue
+            // en el siguiente aunque empiece con mayúscula ("…of the Inkas / Empire.")
+            val previousIsFull = current.isNotEmpty() && current.last().geometry.width >= fullWidth * 0.8f
+            if (current.isNotEmpty() && !previousIsFull && startsNewSentence(current.last().text, line.text)) {
                 sentences += current
                 current = mutableListOf()
             }

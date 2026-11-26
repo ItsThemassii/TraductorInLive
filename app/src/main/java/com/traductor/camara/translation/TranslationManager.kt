@@ -10,6 +10,7 @@ import com.traductor.camara.language.Language
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -115,6 +116,53 @@ class TranslationManager(
     }
 
     /**
+     * Traducción cuidadosa para el modo Foto (espera el resultado).
+     * - Los textos TODO EN MAYÚSCULAS se traducen en minúsculas normales (el traductor
+     *   se equivoca mucho más con mayúsculas) y el resultado se devuelve en mayúsculas.
+     * @param applyFilters false cuando el usuario corrigió el texto a mano: se traduce siempre.
+     * @return la traducción, o [SKIP] si no hace falta mostrarla.
+     */
+    suspend fun translateCarefully(text: String, applyFilters: Boolean): String {
+        val client = translator ?: throw IllegalStateException("El traductor no está listo")
+        if (applyFilters) {
+            if (!TextFilter.shouldTranslate(text, skipBrands)) return SKIP
+            if (skipOtherLanguages && isNotSourceLanguage(text)) return SKIP
+        }
+        val shouting = isMostlyUppercase(text)
+        val prepared = if (shouting) sentenceCase(text) else text
+        var translated = client.translate(prepared).await()
+        if (shouting) translated = translated.uppercase(Locale.forLanguageTag(targetCode))
+        if (applyFilters && TextFilter.isRedundant(text, translated)) return SKIP
+        return translated
+    }
+
+    private fun isMostlyUppercase(text: String): Boolean {
+        val letters = text.filter { it.isLetter() && (it.isUpperCase() || it.isLowerCase()) }
+        if (letters.length < 4) return false
+        return letters.count { it.isUpperCase() } >= letters.length * 0.8f
+    }
+
+    /** "A GOAL WITHOUT A PLAN. IS JUST" → "A goal without a plan. Is just" */
+    private fun sentenceCase(text: String): String {
+        val locale = Locale.forLanguageTag(sourceCode)
+        val lower = text.lowercase(locale)
+        val builder = StringBuilder(lower.length)
+        var capitalizeNext = true
+        lower.forEach { char ->
+            if (capitalizeNext && char.isLetter()) {
+                builder.append(char.titlecase(locale))
+                capitalizeNext = false
+            } else {
+                builder.append(char)
+            }
+            if (char in SENTENCE_END) capitalizeNext = true
+        }
+        var result = builder.toString()
+        if (sourceCode == "en") result = result.replace(Regex("\\bi\\b"), "I")
+        return result
+    }
+
+    /**
      * true si el texto ya está en el idioma de destino, o con mucha seguridad en otro idioma
      * distinto del de origen. Los textos cortos o dudosos ("und") sí se traducen.
      */
@@ -141,5 +189,7 @@ class TranslationManager(
 
         /** Código que usa ML Kit cuando no puede identificar el idioma. */
         private const val UNDETERMINED_LANGUAGE = "und"
+
+        private val SENTENCE_END = setOf('.', '!', '?', '…', '¡', '¿')
     }
 }

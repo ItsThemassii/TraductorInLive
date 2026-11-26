@@ -23,7 +23,16 @@ Esta guía explica, paso a paso y para principiantes, cómo está hecha la app y
 
 ## 1. Qué hace la app
 
-- Traduce en vivo el texto que aparece en la cámara (sin tomar foto).
+La app tiene **dos modos**, que se eligen abajo en la pantalla:
+
+- **En vivo**: traduce al instante lo que ves con la cámara, sin tomar foto.
+- **Foto**: tomas una foto y la app la lee con la **máxima precisión** posible. Luego puedes acercar la imagen, tocar cualquier texto para ver el original y la traducción, y **corregir** una palabra mal leída para que se vuelva a traducir. La foto solo vive en memoria y se borra al cerrarla.
+
+Además:
+
+- En el modo Foto, un **marco animado** muestra exactamente lo que saldrá en la foto, y un indicador que gira con el teléfono avisa si saldrá **vertical u horizontal**. Si la foto sale de lado o inclinada, la app detecta la dirección del texto y dibuja cada traducción con la misma inclinación.
+- **Zoom** como la cámara del teléfono (por ejemplo 0.6 · 1x · 2 · 5 · 10, según cada celular), con botones o pellizcando la pantalla.
+- El botón de **orientación** (abajo a la derecha) cambia entre Automática, Vertical y Horizontal sin entrar a Ajustes.
 - Coloca cada traducción **exactamente encima** del renglón original, con un fondo casi opaco del color del letrero.
 - Las traducciones **se quedan pegadas al texto** aunque muevas un poco el teléfono.
 - Elige idiomas de origen y destino (por ejemplo *Japonés → Inglés*), con botón para intercambiarlos.
@@ -170,7 +179,16 @@ Luego `translation/LineSplitter.kt` reparte las palabras traducidas entre los re
 ### Paso 9: Dibujar encima
 `ui/TranslationOverlay.kt` dibuja, para cada renglón, una caja redondeada con la misma inclinación y la traducción dentro. El tamaño de letra se ajusta para que el texto **quepa exacto** en la caja: primero se estrecha un poco la letra y, si no alcanza, se achica.
 
-### Paso 10: Interfaz y ajustes
+### Paso 10: El modo Foto (precisión máxima)
+En el modo en vivo la imagen es pequeña y hay que leer rápido. En el modo Foto hay tiempo, así que se hace todo con más cuidado:
+1. `camera/CameraPreview.kt` toma la foto en **máxima calidad** y la guarda solo en memoria, nunca en un archivo.
+2. `vision/PhotoReader.kt` lee la foto completa en alta resolución.
+3. Cada renglón **pequeño o dudoso** (el OCR dice qué tan seguro está) se recorta, se **amplía** y se vuelve a leer. La segunda lectura se usa solo si el OCR está más seguro y el texto se parece al de la primera.
+4. Las palabras partidas con guion al final del renglón se unen ("transla-" + "tion" → "translation").
+5. `translation/TranslationManager.kt` traduce los textos **TODO EN MAYÚSCULAS** pasándolos antes a minúsculas normales, porque el traductor se equivoca mucho más con mayúsculas. Al final la traducción se vuelve a poner en mayúsculas.
+6. `ui/PhotoResultScreen.kt` muestra la foto con las traducciones encima. Se puede acercar, ver el original y corregir cualquier texto a mano.
+
+### Paso 11: Interfaz y ajustes
 - `ui/CameraScreen.kt`: pantalla principal (barra de idiomas, menú ⋮, linterna, pausa, copiar, tocar para enfocar).
 - `ui/SettingsScreen.kt`: ajustes y personalización.
 - `settings/AppSettings.kt`: guarda tus preferencias en el teléfono.
@@ -204,6 +222,7 @@ vision/
   Transforms.kt            Conversión de coordenadas imagen ↔ pantalla
   LineGeometry.kt          Posición, tamaño e inclinación de cada renglón
   PhraseBuilder.kt         Agrupa renglones en frases
+  PhotoReader.kt           Lectura precisa de la foto (con relectura ampliada)
   ColorSampler.kt          Color de fondo y de letra
   RecognizerFactory.kt     Elige el lector según el alfabeto (latino, japonés…)
 tracking/
@@ -224,10 +243,12 @@ settings/
   AppSettings.kt           Ajustes y personalización guardados
 model/
   Models.kt                Estructuras de datos compartidas
+  PhotoModels.kt           Datos del modo Foto
 viewmodel/
   CameraViewModel.kt       Une todo: cámara, seguimiento, traducción e interfaz
 ui/
-  CameraScreen.kt          Pantalla principal
+  CameraScreen.kt          Pantalla principal (modos En vivo / Foto, orientación)
+  PhotoResultScreen.kt     Resultado del modo Foto (zoom, ver original, corregir)
   TranslationOverlay.kt    Dibuja las traducciones encima del texto
   LanguageBar.kt           Barra "Inglés ⇄ Español"
   LanguagePickerSheet.kt   Lista para elegir idioma
@@ -250,4 +271,4 @@ ui/
 
 - Agregar más idiomas en `language/Languages.kt`.
 - Traducir texto escrito a mano.
-- Modo "congelar": pausar la imagen para leer con calma.
+- Traducir una foto de la galería.

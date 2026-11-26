@@ -38,6 +38,10 @@ class TextAnalyzer(
     @Volatile
     private var sensorToView: Matrix? = null
 
+    /** Zoom de la cámara: con más zoom, un mismo giro del teléfono mueve más la imagen. */
+    @Volatile
+    var zoomRatio: Float = 1f
+
     /** Cambia el lector de texto. El anterior se cierra cuando termina el fotograma en curso. */
     fun setRecognizer(newRecognizer: TextRecognizer, separator: String) {
         val old = recognizer
@@ -141,7 +145,7 @@ class TextAnalyzer(
         val viewPxPerBufferPx = hypot(points[2] - points[0], points[3] - points[1])
         val bufferLongSide = max(proxy.width, proxy.height).toFloat()
         val focalRatio = optics?.let { it.focalLengthMm / it.sensorLongSideMm } ?: DEFAULT_FOCAL_RATIO
-        return focalRatio * bufferLongSide * viewPxPerBufferPx
+        return focalRatio * bufferLongSide * viewPxPerBufferPx * zoomRatio.coerceAtLeast(0.1f)
     }
 
     private companion object {

@@ -61,7 +61,7 @@ fun TranslationOverlay(
  *    y, si aún no cabe, se reduce el tamaño. Si es más corto, se centra.
  * Nunca se sale de la caja ni cambia de renglón.
  */
-private class LineRenderer {
+internal class LineRenderer {
 
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -77,16 +77,16 @@ private class LineRenderer {
         textPaint.typeface = settings.overlayFont.typeface(settings.boldText)
     }
 
-    private fun backgroundFor(track: TrackedText): Int = when (style?.overlayColors) {
+    private fun backgroundFor(sampled: Int): Int = when (style?.overlayColors) {
         OverlayColors.LIGHT -> LIGHT_BACKGROUND
         OverlayColors.DARK -> DARK_BACKGROUND
-        else -> track.backgroundColor
+        else -> sampled
     }
 
-    private fun textColorFor(track: TrackedText): Int = when (style?.overlayColors) {
+    private fun textColorFor(sampled: Int): Int = when (style?.overlayColors) {
         OverlayColors.LIGHT -> DARK_BACKGROUND
         OverlayColors.DARK -> LIGHT_BACKGROUND
-        else -> track.textColor
+        else -> sampled
     }
 
     fun draw(canvas: android.graphics.Canvas, track: TrackedText, motion: MotionNow) {
@@ -96,20 +96,39 @@ private class LineRenderer {
         // Ancla + movimiento del teléfono desde entonces (giroscopio calibrado)
         val centerX = track.centerX + motion.gainX * (motion.offsetX - track.anchorOffsetX)
         val centerY = track.centerY + motion.gainY * (motion.offsetY - track.anchorOffsetY)
+        drawLine(
+            canvas, translation, centerX, centerY, track.width, track.height, track.angle,
+            track.backgroundColor, track.textColor,
+        )
+    }
+
+    /** Dibuja una caja con el texto ajustado, centrada en ([centerX], [centerY]) y girada [angle] grados. */
+    fun drawLine(
+        canvas: android.graphics.Canvas,
+        text: String,
+        centerX: Float,
+        centerY: Float,
+        width: Float,
+        height: Float,
+        angle: Float,
+        backgroundColor: Int,
+        textColor: Int,
+    ) {
+        if (text.isEmpty()) return
 
         // Margen lateral mayor: tapa letras iniciales decorativas que el OCR deja fuera del renglón
-        val padX = track.height * 0.22f
-        val padY = track.height * 0.12f
-        val halfWidth = track.width / 2f + padX
-        val halfHeight = track.height / 2f + padY
+        val padX = height * 0.22f
+        val padY = height * 0.12f
+        val halfWidth = width / 2f + padX
+        val halfHeight = height / 2f + padY
 
         canvas.save()
-        canvas.rotate(track.angle, centerX, centerY)
+        canvas.rotate(angle, centerX, centerY)
 
         // Fondo con el color del letrero, tapando el texto original
-        backgroundPaint.color = backgroundFor(track)
+        backgroundPaint.color = backgroundFor(backgroundColor)
         backgroundPaint.alpha = (255 * (style?.overlayOpacity ?: 0.94f)).roundToInt()
-        val radius = track.height * 0.15f
+        val radius = height * 0.15f
         canvas.drawRoundRect(
             centerX - halfWidth, centerY - halfHeight,
             centerX + halfWidth, centerY + halfHeight,
@@ -117,11 +136,11 @@ private class LineRenderer {
         )
 
         // Texto ajustado al ancho y alto del renglón
-        fitText(translation, track.width, track.height)
-        textPaint.color = textColorFor(track)
+        fitText(text, width, height)
+        textPaint.color = textColorFor(textColor)
         val metrics = textPaint.fontMetrics
         val baseline = centerY - (metrics.ascent + metrics.descent) / 2f
-        canvas.drawText(translation, centerX, baseline, textPaint)
+        canvas.drawText(text, centerX, baseline, textPaint)
 
         canvas.restore()
     }

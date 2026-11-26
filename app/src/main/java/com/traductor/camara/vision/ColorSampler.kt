@@ -1,19 +1,31 @@
 package com.traductor.camara.vision
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RectF
 import androidx.camera.core.ImageProxy
 import kotlin.math.abs
 
+/** Algo de donde se pueden leer colores de píxeles. */
+internal fun interface PixelSource {
+    fun rgb(px: Int, py: Int): Int
+}
+
+/** Lee colores de una foto ya tomada (modo Foto). */
+internal class BitmapSampler(private val bitmap: Bitmap) : PixelSource {
+    override fun rgb(px: Int, py: Int): Int =
+        bitmap.getPixel(px.coerceIn(0, bitmap.width - 1), py.coerceIn(0, bitmap.height - 1))
+}
+
 /** Lee colores RGB directamente del fotograma YUV, sin crear ningún bitmap ni archivo. */
-internal class YuvSampler(image: ImageProxy) {
+internal class YuvSampler(image: ImageProxy) : PixelSource {
     private val yPlane = image.planes[0]
     private val uPlane = image.planes[1]
     private val vPlane = image.planes[2]
     private val width = image.width
     private val height = image.height
 
-    fun rgb(px: Int, py: Int): Int {
+    override fun rgb(px: Int, py: Int): Int {
         val x = px.coerceIn(0, width - 1)
         val y = py.coerceIn(0, height - 1)
         val luma = read(yPlane, y * yPlane.rowStride + x * yPlane.pixelStride)
@@ -44,7 +56,7 @@ internal object ColorSampler {
     private const val ROWS = 6
     private const val MIN_CONTRAST = 60f
 
-    fun sample(sampler: YuvSampler, region: RectF): Pair<Int, Int> {
+    fun sample(sampler: PixelSource, region: RectF): Pair<Int, Int> {
         val count = COLUMNS * ROWS
         val colors = IntArray(count)
         val lumas = FloatArray(count)
